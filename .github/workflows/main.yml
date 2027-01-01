@@ -16,17 +16,33 @@ jobs:
       - name: Unzip project and locate package.json
         id: find-app
         run: |
+          echo "=== Repo contents ==="
+          find . -maxdepth 2
           if [ -f "Gemini-zerochat1.zip" ]; then
             unzip -o Gemini-zerochat1.zip -d extracted
           fi
           PKG=$(find . -name "package.json" -not -path '*/node_modules/*' | head -n 1)
           if [ -z "$PKG" ]; then
-            echo "ERROR: No package.json found even after unzipping!"
+            echo "ERROR: No package.json found! Make sure this workflow is in the Gemini_zerochat repo with Gemini-zerochat1.zip."
             exit 1
           fi
           APP_DIR=$(dirname "$PKG")
           echo "Found package.json in: $APP_DIR"
           echo "dir=$APP_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Inject Render Relay URL (or inspect JS files)
+        working-directory: ${{ steps.find-app.outputs.dir }}
+        run: |
+          echo "=== JS files found ==="
+          find . -name "*.js" -not -path '*/node_modules/*'
+          NET_FILE=$(find . -name "network.js" | head -n 1)
+          if [ -n "$NET_FILE" ]; then
+            sed -i 's|export const SIGNALING_URL = ".*";|export const SIGNALING_URL = "wss://zerochat-relay.onrender.com";|' "$NET_FILE"
+            echo "Updated SIGNALING_URL:"
+            grep "SIGNALING_URL" "$NET_FILE"
+          else
+            echo "WARNING: network.js not found — this zip is likely v1/v2 instead of v3."
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -43,9 +59,17 @@ jobs:
         working-directory: ${{ steps.find-app.outputs.dir }}
         run: npm install
 
-      - name: Add Android platform (if missing)
+      - name: Setup Capacitor and Android platform
         working-directory: ${{ steps.find-app.outputs.dir }}
         run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          if [ ! -f "capacitor.config.json" ]; then
+            if [ ! -d "www" ]; then
+              mkdir -p www
+              cp -r index.html js css assets *.html *.js *.css www/ 2>/dev/null || true
+            fi
+            npx cap init "ZEROCHAT" "com.zerochat.app" --web-dir "www"
+          fi
           if [ ! -d "android" ]; then
             npx cap add android
           fi
