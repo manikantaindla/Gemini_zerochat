@@ -18,8 +18,9 @@ jobs:
         env:
           RELAY_URL: https://zerochat-relay.onrender.com
         run: |
-          unzip -q zerochat.zip
-          cd ZEROCHAT
+          if [ ! -f zerochat.zip ]; then echo "Upload zerochat.zip to the top level of this repository"; ls -la; exit 1; fi
+          rm -rf build && unzip -q zerochat.zip -d build
+          cd build/ZEROCHAT
           npm ci
           npm test
           npm run android:sync
@@ -30,5 +31,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: zerochat-apk
-          path: ZEROCHAT/android/app/build/outputs/apk/debug/app-debug.apk
+          path: '**/app-debug.apk'
           if-no-files-found: error
