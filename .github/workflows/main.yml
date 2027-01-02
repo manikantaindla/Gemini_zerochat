@@ -18,9 +18,21 @@ jobs:
         env:
           RELAY_URL: https://zerochat-relay.onrender.com
         run: |
-          if [ ! -f zerochat.zip ]; then echo "Upload zerochat.zip to the top level of this repository"; ls -la; exit 1; fi
-          rm -rf build && unzip -q zerochat.zip -d build
-          cd build/ZEROCHAT
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Upload a .zip file to the top level of this repository"
+            ls -la
+            exit 1
+          fi
+          echo "Unzipping: $ZIP_FILE"
+          rm -rf build && unzip -q "$ZIP_FILE" -d build
+          PKG=$(find build -name "package.json" -not -path '*/node_modules/*' | head -n 1)
+          if [ -z "$PKG" ]; then
+            echo "ERROR: No package.json found inside $ZIP_FILE"
+            exit 1
+          fi
+          cd "$(dirname "$PKG")"
+          echo "Working in: $(pwd)"
           npm ci
           npm test
           npm run android:sync
