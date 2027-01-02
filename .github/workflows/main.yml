@@ -1,90 +1,34 @@
-name: Build ZEROCHAT APK
-
+name: Build APK
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
-  build-android:
+  apk:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Unzip project and locate package.json
-        id: find-app
-        run: |
-          echo "=== Repo contents ==="
-          find . -maxdepth 2
-          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-          if [ -n "$ZIP_FILE" ]; then
-            echo "Unzipping: $ZIP_FILE"
-            unzip -o "$ZIP_FILE" -d extracted
-          fi
-          PKG=$(find . -name "package.json" -not -path '*/node_modules/*' | head -n 1)
-          if [ -z "$PKG" ]; then
-            echo "ERROR: No package.json found even after unzipping!"
-            exit 1
-          fi
-          APP_DIR=$(dirname "$PKG")
-          echo "Found package.json in: $APP_DIR"
-          echo "dir=$APP_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Inject Render Relay URL (or inspect JS files)
-        working-directory: ${{ steps.find-app.outputs.dir }}
-        run: |
-          echo "=== JS files found ==="
-          find . -name "*.js" -not -path '*/node_modules/*'
-          NET_FILE=$(find . -name "network.js" | head -n 1)
-          if [ -n "$NET_FILE" ]; then
-            sed -i 's|export const SIGNALING_URL = ".*";|export const SIGNALING_URL = "wss://zerochat-relay.onrender.com";|' "$NET_FILE"
-            echo "Updated SIGNALING_URL:"
-            grep "SIGNALING_URL" "$NET_FILE"
-          fi
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
-
-      - name: Setup Java 21
-        uses: actions/setup-java@v4
+          node-version: 22
+      - uses: actions/setup-java@v6
         with:
-          distribution: 'zulu'
-          java-version: '21'
-
-      - name: Install dependencies
-        working-directory: ${{ steps.find-app.outputs.dir }}
-        run: npm install
-
-      - name: Setup Capacitor and Android platform
-        working-directory: ${{ steps.find-app.outputs.dir }}
+          distribution: temurin
+          java-version: 21
+      - name: Unpack, test and build
+        env:
+          RELAY_URL: https://zerochat-relay.onrender.com
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          if [ ! -f "capacitor.config.json" ]; then
-            if [ ! -d "www" ]; then
-              mkdir -p www
-              cp -r index.html js css assets *.html *.js *.css www/ 2>/dev/null || true
-            fi
-            npx cap init "ZEROCHAT" "com.zerochat.app" --web-dir "www"
-          fi
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
-          npx cap sync android
-
-      - name: Grant execute permission for gradlew
-        working-directory: ${{ steps.find-app.outputs.dir }}
-        run: chmod +x android/gradlew
-
-      - name: Build Debug APK
-        working-directory: ${{ steps.find-app.outputs.dir }}/android
-        run: ./gradlew assembleDebug
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+          unzip -q zerochat.zip
+          cd ZEROCHAT
+          npm ci
+          npm test
+          npm run android:sync
+          grep -q 'wss://zerochat-relay.onrender.com' android/app/src/main/assets/public/app.js
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v7
         with:
-          name: zerochat-debug-apk
-          path: ${{ steps.find-app.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
+          name: zerochat-apk
+          path: ZEROCHAT/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
