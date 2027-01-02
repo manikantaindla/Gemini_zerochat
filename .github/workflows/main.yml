@@ -18,12 +18,14 @@ jobs:
         run: |
           echo "=== Repo contents ==="
           find . -maxdepth 2
-          if [ -f "Gemini-zerochat1.zip" ]; then
-            unzip -o Gemini-zerochat1.zip -d extracted
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Unzipping: $ZIP_FILE"
+            unzip -o "$ZIP_FILE" -d extracted
           fi
           PKG=$(find . -name "package.json" -not -path '*/node_modules/*' | head -n 1)
           if [ -z "$PKG" ]; then
-            echo "ERROR: No package.json found! Make sure this workflow is in the Gemini_zerochat repo with Gemini-zerochat1.zip."
+            echo "ERROR: No package.json found even after unzipping!"
             exit 1
           fi
           APP_DIR=$(dirname "$PKG")
@@ -40,8 +42,6 @@ jobs:
             sed -i 's|export const SIGNALING_URL = ".*";|export const SIGNALING_URL = "wss://zerochat-relay.onrender.com";|' "$NET_FILE"
             echo "Updated SIGNALING_URL:"
             grep "SIGNALING_URL" "$NET_FILE"
-          else
-            echo "WARNING: network.js not found — this zip is likely v1/v2 instead of v3."
           fi
 
       - name: Setup Node.js
